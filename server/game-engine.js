@@ -135,11 +135,28 @@ class MesaMus {
     const pareja = parejaDe(asiento);
     const e = this.envites[this.fase];
     if (!e || e.cerrado) return { error: 'No hay envite abierto' };
-    e.apostado[pareja] = cantidad;
-    e.cantidadActual = cantidad; // lo que hay que "querer" ahora mismo
+    if (e.huboEnvite && e.ultimaParejaQueEnvido === pareja) {
+      return { error: 'Ya has envidado tú, espera la respuesta del rival' };
+    }
+    // "Envido" inicial o "subida": la cantidad indicada se SUMA a lo que ya hubiera
+    e.cantidadActual = (e.cantidadActual || 0) + cantidad;
     e.huboEnvite = true;
-    e.pasado[pareja] = false;
-    e.pasado[pareja === 'A' ? 'B' : 'A'] = false; // el rival debe responder
+    e.ultimaParejaQueEnvido = pareja;
+    e.esOrdago = false;
+    return { ok: true, cantidadActual: e.cantidadActual };
+  }
+
+  ordago(asiento) {
+    const pareja = parejaDe(asiento);
+    const e = this.envites[this.fase];
+    if (!e || e.cerrado) return { error: 'No hay envite abierto' };
+    if (e.huboEnvite && e.ultimaParejaQueEnvido === pareja) {
+      return { error: 'Ya has envidado tú, espera la respuesta del rival' };
+    }
+    e.huboEnvite = true;
+    e.esOrdago = true;
+    e.ultimaParejaQueEnvido = pareja;
+    e.cantidadActual = 'ORDAGO';
     return { ok: true };
   }
 
@@ -147,19 +164,62 @@ class MesaMus {
     const pareja = parejaDe(asiento);
     const e = this.envites[this.fase];
     if (!e) return { error: 'No hay envite' };
+    if (e.huboEnvite && e.ultimaParejaQueEnvido === pareja) {
+      return { error: 'No puedes responder a tu propio envite' };
+    }
     if (quiere) {
       e.cerrado = true;
       e.querido = true; // se resuelve el importe en el recuento, según quién gane la jugada
+      if (e.esOrdago) {
+        this._resolverOrdago(this.fase);
+        return { ok: true, ordagoResuelto: true };
+      }
     } else {
       e.cerrado = true;
       e.rechazadoPor = pareja;
       // La pareja que NO rechazó gana el bote de este lance ("tanto de porque no")
+      // Rechazar un órdago solo cede 1 tanto, no la partida entera
       const ganadora = pareja === 'A' ? 'B' : 'A';
-      this.puntos[ganadora] += Math.max(1, e.cantidadActual || 1);
+      this.puntos[ganadora] += e.esOrdago ? 1 : Math.max(1, e.cantidadActual || 1);
       e.resuelto = true; // ya se ha puntuado, no se vuelve a puntuar en el recuento
     }
     this.siguienteLanceOFinal();
     return { ok: true };
+  }
+
+  // Al aceptar un órdago, se decide TODA la partida con el resultado de este único lance
+  _resolverOrdago(fase) {
+    let ganadorAsiento;
+    if (fase === FASES.LANCE_GRANDE) {
+      const lista = this.cartas.map((mano, i) => ({ asiento: i, rango: evaluarGrande(mano) }));
+      ganadorAsiento = this._ganadorPorRango(lista).asiento;
+    } else if (fase === FASES.LANCE_CHICA) {
+      const lista = this.cartas.map((mano, i) => ({ asiento: i, rango: evaluarChica(mano) }));
+      ganadorAsiento = this._ganadorPorRango(lista, true).asiento;
+    } else if (fase === FASES.LANCE_PARES) {
+      const lista = this.cartas.map((mano, i) => ({ asiento: i, par: evaluarPares(mano) })).filter(p => p.par);
+      if (lista.length === 0) {
+        // Nadie tiene pares: se desempata por Grande (simplificación)
+        const listaG = this.cartas.map((mano, i) => ({ asiento: i, rango: evaluarGrande(mano) }));
+        ganadorAsiento = this._ganadorPorRango(listaG).asiento;
+      } else {
+        lista.sort((a, b) => compararPares(b.par, a.par));
+        ganadorAsiento = lista[0].asiento;
+      }
+    } else if (fase === FASES.LANCE_JUEGO) {
+      const lista = this.cartas.map((mano, i) => ({ asiento: i, ...evaluarJuego(mano) }));
+      const conJuego = lista.filter(j => j.tieneJuego);
+      if (conJuego.length > 0) {
+        conJuego.sort((a, b) => compararJuego(b.suma, a.suma));
+        ganadorAsiento = conJuego[0].asiento;
+      } else {
+        const maxSuma = Math.max(...lista.map(j => j.suma));
+        ganadorAsiento = lista.find(j => j.suma === maxSuma).asiento;
+      }
+    }
+    this.fase = FASES.FIN_PARTIDA;
+    this.ganador = parejaDe(ganadorAsiento);
+    this.resultadoUltimaMano = { ordago: true, lance: fase, asientoGanador: ganadorAsiento };
   }
 
   siguienteLanceOFinal() {

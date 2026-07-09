@@ -180,7 +180,8 @@
     </div>
     <div id="acciones-envite" style="display:none;">
       <button class="btn-envite" onclick="envidar(2)">Envido (2)</button>
-      <button class="btn-envite" onclick="envidar(5)">Envido (5)</button>
+      <button class="btn-envite" onclick="subir(3)">Subir (+3)</button>
+      <button class="btn-no" style="background:#7a1c22;" onclick="hacerOrdago()">¡Órdago!</button>
       <button class="btn-si" onclick="querer()">Quiero</button>
       <button class="btn-no" onclick="noQuerer()">No quiero</button>
     </div>
@@ -309,17 +310,24 @@ function renderMesa(estado) {
     recuento: 'Recuento...',
     fin_partida: '¡Partida terminada!',
   };
-  document.getElementById('fase-actual').textContent = faseTxt[estado.fase] || estado.fase;
+  let textoFase = faseTxt[estado.fase] || estado.fase;
+  const envActual = estado.envites ? estado.envites[estado.fase] : null;
+  if (envActual && envActual.huboEnvite && !envActual.cerrado) {
+    textoFase += envActual.esOrdago ? ' — ¡ÓRDAGO en juego!' : ` — envite: ${envActual.cantidadActual}`;
+  }
+  document.getElementById('fase-actual').textContent = textoFase;
 
   document.getElementById('acciones-mus').style.display = estado.fase === 'descarte' ? 'block' : 'none';
   document.getElementById('acciones-descarte').style.display = 'none';
   document.getElementById('acciones-envite').style.display = estado.fase.startsWith('lance_') ? 'block' : 'none';
 
-  if (estado.resultadoUltimaMano) {
+  if (estado.resultadoUltimaMano && estado.resultadoUltimaMano.ordago) {
+    document.getElementById('log-recuento').textContent = `¡ÓRDAGO aceptado! Se decidió con el lance de ${estado.resultadoUltimaMano.lance.replace('lance_','')}.`;
+  } else if (estado.resultadoUltimaMano) {
     document.getElementById('log-recuento').textContent = 'Última mano registrada. Puntos actualizados.';
   }
   if (estado.ganador) {
-    document.getElementById('log-recuento').textContent = `¡Pareja ${estado.ganador} gana la partida!`;
+    document.getElementById('log-recuento').textContent += ` ¡Pareja ${estado.ganador} gana la partida!`;
   }
 }
 
@@ -343,8 +351,14 @@ function decidirMus(quiere) {
 }
 
 function envidar(cantidad) { socket.emit('envidar', cantidad); }
+function subir(cantidad) { socket.emit('envidar', cantidad); }
 function querer() { socket.emit('querer'); }
 function noQuerer() { socket.emit('no_querer'); }
+function hacerOrdago() {
+  if (confirm('¿Seguro? Si el rival dice "quiero", esta mano decide TODA la partida.')) {
+    socket.emit('ordago');
+  }
+}
 
 function hacerSeña(tipo) { socket.emit('seña', tipo); }
 

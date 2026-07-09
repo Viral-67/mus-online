@@ -105,6 +105,7 @@ io.on('connection', (socket) => {
 
   socket.on('querer', () => accionMesa(socket, (mesa, asiento) => mesa.verOQuerer(asiento, true)));
   socket.on('no_querer', () => accionMesa(socket, (mesa, asiento) => mesa.verOQuerer(asiento, false)));
+  socket.on('ordago', () => accionMesa(socket, (mesa, asiento) => mesa.ordago(asiento)));
 
   socket.on('seña', (tipo) => {
     const sesion = sesiones.get(socket.id);
@@ -148,3 +149,49 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Servidor de Mus Online escuchando en el puerto ${PORT}`);
 });
+
+// --- IA básica de los bots ---
+// Los bots son conservadores: nunca envidan, aceptan pasar y rechazan los envites del rival.
+// Objetivo: que la partida nunca se quede colgada esperando a un asiento ocupado por un bot.
+function procesarBots(mesa) {
+  let cambio = false;
+
+  if (mesa.fase === 'descarte') {
+    for (let asiento = 0; asiento < 4; asiento++) {
+      if (mesa.botsActivos[asiento] && mesa.jugadores[asiento] && mesa.quiereMus[asiento] === null) {
+        mesa.decidirMus(asiento, false); // el bot siempre corta el mus, mantiene la partida simple
+        cambio = true;
+      }
+    }
+  } else if (typeof mesa.fase === 'string' && mesa.fase.startsWith('lance_')) {
+    const e = mesa.envites[mesa.fase];
+    if (e && !e.cerrado) {
+      if (e.huboEnvite) {
+        // Responde el primer bot que pertenezca a la pareja que NO envidó
+        const asientoBot = [0, 1, 2, 3].find(
+          (i) => mesa.botsActivos[i] && mesa.jugadores[i] && parejaDe(i) !== e.ultimaParejaQueEnvido
+        );
+        if (asientoBot !== undefined) {
+          mesa.verOQuerer(asientoBot, false); // conservador: no acepta envites del rival
+          cambio = true;
+        }
+      } else {
+        // Nadie ha envidado: un bot pasa para que la mano siga su curso
+        const asientoBot = [0, 1, 2, 3].find((i) => mesa.botsActivos[i] && mesa.jugadores[i]);
+        if (asientoBot !== undefined) {
+          mesa.verOQuerer(asientoBot, true);
+          cambio = true;
+        }
+      }
+    }
+  }
+
+  if (cambio) {
+    emitirEstadoMesa(mesa);
+    emitirLobby();
+  }
+}
+
+setInterval(() => {
+  mesas.forEach(procesarBots);
+}, 1800);
