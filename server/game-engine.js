@@ -119,7 +119,15 @@ class MesaMus {
   pasarALance(fase) {
     this.fase = fase;
     this.turnoActual = this.manoDe;
-    this.envites[fase] = { bote: 0, apostado: {A: 0, B: 0}, pasado: {A: false, B: false}, cerrado: false };
+    this.envites[fase] = {
+      apostado: {A: 0, B: 0},
+      pasado: {A: false, B: false},
+      cerrado: false,
+      huboEnvite: false,
+      cantidadActual: 0,
+      querido: false,
+      resuelto: false,
+    };
   }
 
   // --- Envites ---
@@ -128,6 +136,8 @@ class MesaMus {
     const e = this.envites[this.fase];
     if (!e || e.cerrado) return { error: 'No hay envite abierto' };
     e.apostado[pareja] = cantidad;
+    e.cantidadActual = cantidad; // lo que hay que "querer" ahora mismo
+    e.huboEnvite = true;
     e.pasado[pareja] = false;
     e.pasado[pareja === 'A' ? 'B' : 'A'] = false; // el rival debe responder
     return { ok: true };
@@ -139,13 +149,14 @@ class MesaMus {
     if (!e) return { error: 'No hay envite' };
     if (quiere) {
       e.cerrado = true;
-      e.ganadaPor = null; // se resuelve en recuento
+      e.querido = true; // se resuelve el importe en el recuento, según quién gane la jugada
     } else {
       e.cerrado = true;
       e.rechazadoPor = pareja;
-      // La pareja que NO rechazó gana el bote de este lance (1 punto o lo apostado antes)
+      // La pareja que NO rechazó gana el bote de este lance ("tanto de porque no")
       const ganadora = pareja === 'A' ? 'B' : 'A';
-      this.puntos[ganadora] += Math.max(1, e.apostado[ganadora] || 1);
+      this.puntos[ganadora] += Math.max(1, e.cantidadActual || 1);
+      e.resuelto = true; // ya se ha puntuado, no se vuelve a puntuar en el recuento
     }
     this.siguienteLanceOFinal();
     return { ok: true };
@@ -180,10 +191,12 @@ class MesaMus {
       conPares.sort((a, b) => compararPares(b.par, a.par));
       resultado.pares = { asiento: conPares[0].asiento, detalle: conPares[0].par };
     }
+    this._paresPorAsiento = pares; // guardado para sumar el bonus por jugador
 
     // Juego / Punto
     const juegos = this.cartas.map((mano, i) => ({ asiento: i, ...evaluarJuego(mano) }));
     const conJuego = juegos.filter(j => j.tieneJuego);
+    this._juegosPorAsiento = juegos; // guardado para sumar el bonus por jugador
     if (conJuego.length > 0) {
       conJuego.sort((a, b) => compararJuego(b.suma, a.suma));
       resultado.juego = { asiento: conJuego[0].asiento, suma: conJuego[0].suma, esJuego: true };
@@ -217,14 +230,74 @@ class MesaMus {
   }
 
   _asignarPuntosRecuento(resultado) {
-    if (resultado.grande) this.puntos[parejaDe(resultado.grande.asiento)] += 1;
-    if (resultado.chica) this.puntos[parejaDe(resultado.chica.asiento)] += 1;
-    if (resultado.pares) {
-      this.puntos[parejaDe(resultado.pares.asiento)] += resultado.pares.detalle.puntos;
+    const seatsDe = (pareja) => (pareja === 'A' ? [0, 2] : [1, 3]);
+
+    // --- Grande ---
+    if (resultado.grande) {
+      const ganadora = parejaDe(resultado.grande.asiento);
+      const e = this.envites[FASES.LANCE_GRANDE];
+      if (e && e.resuelto) {
+        // ya se puntuó al no querer, no se vuelve a puntuar
+      } else if (e && e.huboEnvite && e.querido) {
+        this.puntos[ganadora] += e.cantidadActual || 1;
+      } else {
+        this.puntos[ganadora] += 1; // tanto de paso
+      }
     }
+
+    // --- Chica ---
+    if (resultado.chica) {
+      const ganadora = parejaDe(resultado.chica.asiento);
+      const e = this.envites[FASES.LANCE_CHICA];
+      if (e && e.resuelto) {
+        // ya se puntuó
+      } else if (e && e.huboEnvite && e.querido) {
+        this.puntos[ganadora] += e.cantidadActual || 1;
+      } else {
+        this.puntos[ganadora] += 1;
+      }
+    }
+
+    // --- Pares --- (no hay tanto de paso; si nadie envidó, se suma el bonus por jugador)
+    if (resultado.pares) {
+      const ganadora = parejaDe(resultado.pares.asiento);
+      const e = this.envites[FASES.LANCE_PARES];
+      if (e && e.resuelto) {
+        // ya se puntuó al no querer
+      } else if (e && e.huboEnvite && e.querido) {
+        this.puntos[ganadora] += e.cantidadActual || 1;
+      } else {
+        // Bonus: 1 tanto por pareja, 2 por medias, 3 por duples, por CADA miembro de la pareja ganadora que tenga pares
+        const bonusPorTipo = { pareja: 1, medias: 2, duples: 3 };
+        let bonus = 0;
+        for (const asiento of seatsDe(ganadora)) {
+          const p = this._paresPorAsiento[asiento].par;
+          if (p) bonus += bonusPorTipo[p.tipo] || 0;
+        }
+        this.puntos[ganadora] += bonus;
+      }
+    }
+
+    // --- Juego / Punto --- (no hay tanto de paso en juego; punto sí tiene 1 tanto fijo, no por jugador)
     if (resultado.juego) {
-      const pts = resultado.juego.esJuego ? (resultado.juego.suma === 31 ? 3 : 2) : 1;
-      this.puntos[parejaDe(resultado.juego.asiento)] += pts;
+      const ganadora = parejaDe(resultado.juego.asiento);
+      const e = this.envites[FASES.LANCE_JUEGO];
+      if (e && e.resuelto) {
+        // ya se puntuó al no querer
+      } else if (e && e.huboEnvite && e.querido) {
+        this.puntos[ganadora] += e.cantidadActual || 1;
+      } else if (resultado.juego.esJuego) {
+        // Bonus: 2 tantos por juego (3 si es 31), por CADA miembro de la pareja ganadora que tenga juego
+        let bonus = 0;
+        for (const asiento of seatsDe(ganadora)) {
+          const j = this._juegosPorAsiento[asiento];
+          if (j.tieneJuego) bonus += (j.suma === 31 ? 3 : 2);
+        }
+        this.puntos[ganadora] += bonus;
+      } else {
+        // Punto: 1 tanto fijo, no por jugador
+        this.puntos[ganadora] += 1;
+      }
     }
   }
 
