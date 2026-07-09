@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mus Online</title>
+<style>
+  :root {
+    --tapete: #1e4d3a;
+    --tapete-oscuro: #143529;
+    --madera: #5c3a21;
+    --madera-clara: #7a4f2d;
+    --crema: #f3e9d2;
+    --dorado: #c9a227;
+    --rojo: #a6303a;
+    --texto: #f3e9d2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    background: var(--madera);
+    background-image: radial-gradient(circle at 50% 0%, #6b452a, var(--madera) 70%);
+    color: var(--texto);
+    min-height: 100vh;
+  }
+  h1, h2, h3 { font-family: 'Palatino Linotype', 'Georgia', serif; letter-spacing: 0.5px; }
+  .logo {
+    text-align: center;
+    padding: 24px 10px 10px;
+    font-size: 2.4em;
+    font-weight: bold;
+    color: var(--dorado);
+    text-shadow: 2px 2px 3px rgba(0,0,0,0.5);
+  }
+  .logo span { color: var(--crema); }
+
+  /* --- LOBBY --- */
+  #lobby { max-width: 900px; margin: 0 auto; padding: 10px 16px 40px; }
+  .nombre-box { text-align: center; margin-bottom: 24px; }
+  .nombre-box input {
+    padding: 10px 14px; font-size: 1em; border-radius: 6px; border: 2px solid var(--dorado);
+    background: var(--crema); color: var(--madera-clara); font-family: inherit;
+  }
+  .mesas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+  .mesa-card {
+    background: var(--tapete);
+    border: 3px solid var(--dorado);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.35);
+  }
+  .mesa-card h3 { margin: 0 0 10px; color: var(--dorado); text-align: center; }
+  .sillas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .silla {
+    background: var(--tapete-oscuro);
+    border: 1px solid rgba(201,162,39,0.4);
+    border-radius: 8px;
+    padding: 10px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s;
+    font-size: 0.92em;
+    min-height: 44px;
+  }
+  .silla:hover { background: #2a6b50; }
+  .silla.ocupada { cursor: default; background: #14251d; color: #9a9a8f; }
+  .silla.bot { color: var(--rojo); font-style: italic; }
+  .silla.libre::before { content: "＋ "; color: var(--dorado); }
+
+  /* --- MESA DE JUEGO --- */
+  #mesa-juego { display: none; }
+  .tapete-juego {
+    max-width: 760px; margin: 20px auto; background: var(--tapete);
+    border: 6px solid var(--madera-clara); border-radius: 50% / 30%;
+    padding: 40px 30px; position: relative; min-height: 480px;
+    box-shadow: inset 0 0 60px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.4);
+  }
+  .marcador {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: var(--madera); border: 2px solid var(--dorado); border-radius: 8px;
+    padding: 6px 18px; font-weight: bold; display: flex; gap: 18px;
+  }
+  .marcador .A { color: #7fd1a8; }
+  .marcador .B { color: #e8a1a1; }
+
+  .asiento {
+    position: absolute; width: 150px; text-align: center;
+  }
+  .asiento.mio { bottom: 10px; left: 50%; transform: translateX(-50%); width: 340px; }
+  .asiento.izq { left: 6px; top: 50%; transform: translateY(-50%); }
+  .asiento.der { right: 6px; top: 50%; transform: translateY(-50%); }
+  .asiento.compa { top: 10px; left: 50%; transform: translateX(-50%); }
+
+  .nombre-jugador {
+    font-size: 0.85em; background: rgba(0,0,0,0.35); border-radius: 6px; padding: 2px 8px;
+    display: inline-block; margin-bottom: 4px;
+  }
+  .nombre-jugador.turno { outline: 2px solid var(--dorado); }
+
+  .carta {
+    display: inline-block; width: 46px; height: 68px; border-radius: 5px;
+    background: var(--crema); color: #222; margin: 2px; font-weight: bold;
+    display: inline-flex; align-items: center; justify-content: center; flex-direction: column;
+    font-size: 0.8em; border: 1px solid #999; cursor: pointer; user-select: none;
+    box-shadow: 1px 1px 3px rgba(0,0,0,0.4);
+  }
+  .carta.seleccionada { outline: 3px solid var(--rojo); transform: translateY(-6px); }
+  .carta.dorso {
+    background: repeating-linear-gradient(45deg, var(--rojo), var(--rojo) 6px, #7a1c22 6px, #7a1c22 12px);
+    width: 34px; height: 50px;
+  }
+
+  .seña-flash {
+    position: absolute; font-size: 2.4em; opacity: 0; pointer-events: none;
+    transition: opacity 0.15s;
+  }
+  .seña-flash.activa { opacity: 1; }
+
+  .panel-acciones {
+    max-width: 760px; margin: 0 auto; background: var(--madera-clara);
+    border-radius: 10px; padding: 14px 18px; text-align: center;
+  }
+  .panel-acciones button {
+    font-family: inherit; font-size: 0.95em; padding: 10px 18px; margin: 4px;
+    border-radius: 8px; border: none; cursor: pointer; font-weight: bold;
+  }
+  .btn-si { background: #2e8b57; color: white; }
+  .btn-no { background: var(--rojo); color: white; }
+  .btn-envite { background: var(--dorado); color: #3a2a10; }
+  .btn-seña { background: #3a3a3a; color: var(--crema); font-size: 1.3em; }
+  .fase-actual { font-weight: bold; color: var(--dorado); margin-bottom: 8px; }
+  #log-recuento { max-width: 760px; margin: 10px auto; background: rgba(0,0,0,0.3); padding: 10px 16px; border-radius: 8px; font-size: 0.9em; }
+
+  .btn-salir { display:block; margin: 10px auto; background: transparent; border: 1px solid var(--crema); color: var(--crema); padding: 6px 14px; border-radius: 6px; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<div class="logo">🂡 Mus <span>Online</span> 🂡</div>
+
+<div id="lobby">
+  <div class="nombre-box">
+    <input id="input-nombre" placeholder="Tu nombre" maxlength="16">
+  </div>
+  <div id="mesas-grid" class="mesas-grid"></div>
+</div>
+
+<div id="mesa-juego">
+  <button class="btn-salir" onclick="levantarse()">← Volver al lobby</button>
+  <div class="tapete-juego" id="tapete">
+    <div class="marcador"><span class="A" id="pt-a">A: 0</span><span class="B" id="pt-b">B: 0</span></div>
+
+    <div class="asiento compa" id="asiento-2">
+      <div class="nombre-jugador" id="nombre-2">-</div>
+      <div id="cartas-2"></div>
+    </div>
+    <div class="asiento izq" id="asiento-1">
+      <div class="nombre-jugador" id="nombre-1">-</div>
+      <div id="cartas-1"></div>
+    </div>
+    <div class="asiento der" id="asiento-3">
+      <div class="nombre-jugador" id="nombre-3">-</div>
+      <div id="cartas-3"></div>
+    </div>
+    <div class="asiento mio" id="asiento-0">
+      <div class="nombre-jugador" id="nombre-0">-</div>
+      <div id="cartas-0"></div>
+    </div>
+  </div>
+
+  <div class="panel-acciones">
+    <div class="fase-actual" id="fase-actual">Esperando jugadores...</div>
+    <div id="acciones-mus" style="display:none;">
+      <button class="btn-si" onclick="decidirMus(true)">Mus</button>
+      <button class="btn-no" onclick="decidirMus(false)">No hay mus</button>
+    </div>
+    <div id="acciones-descarte" style="display:none;">
+      <button class="btn-envite" onclick="confirmarDescarte()">Confirmar descarte (0)</button>
+    </div>
+    <div id="acciones-envite" style="display:none;">
+      <button class="btn-envite" onclick="envidar(2)">Envido (2)</button>
+      <button class="btn-envite" onclick="envidar(5)">Envido (5)</button>
+      <button class="btn-si" onclick="querer()">Quiero</button>
+      <button class="btn-no" onclick="noQuerer()">No quiero</button>
+    </div>
+    <div style="margin-top:10px;">
+      <button class="btn-seña" title="Guiño" onclick="hacerSeña('😉')">😉</button>
+      <button class="btn-seña" title="Sonrisa" onclick="hacerSeña('😬')">😬</button>
+      <button class="btn-seña" title="Ceja" onclick="hacerSeña('🤨')">🤨</button>
+      <button class="btn-seña" title="Morro" onclick="hacerSeña('😗')">😗</button>
+    </div>
+  </div>
+  <div id="log-recuento"></div>
+</div>
+
+<script src="/socket.io/socket.io.min.js"></script>
+<script>
+const socket = io();
+let miAsiento = null;
+let miMesaId = null;
+let seleccionDescarte = new Set();
+let ultimoEstado = null;
+
+const NOMBRES_NUMERO = {1:'As',2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',10:'S',11:'C',12:'R'};
+const SIMBOLO_PALO = {oros:'🪙',copas:'🍷',espadas:'⚔️',bastos:'🪵'};
+
+document.getElementById('input-nombre').addEventListener('change', (e) => {
+  socket.emit('unirse_lobby', e.target.value.trim());
+});
+socket.emit('unirse_lobby', 'Jugador');
+
+socket.on('lobby', (mesas) => {
+  const grid = document.getElementById('mesas-grid');
+  grid.innerHTML = '';
+  mesas.forEach(mesa => {
+    const div = document.createElement('div');
+    div.className = 'mesa-card';
+    const titulo = document.createElement('h3');
+    titulo.textContent = mesa.id.replace('mesa-', 'Mesa ');
+    div.appendChild(titulo);
+    const sillas = document.createElement('div');
+    sillas.className = 'sillas';
+    mesa.jugadores.forEach((j, i) => {
+      const s = document.createElement('div');
+      s.className = 'silla ' + (j.ocupado ? (j.esBot ? 'bot' : 'ocupada') : 'libre');
+      s.textContent = j.ocupado ? (j.esBot ? `🤖 ${j.nombre} (bot)` : j.nombre) : 'Libre';
+      if (!j.ocupado || j.esBot) {
+        s.onclick = () => sentarse(mesa.id, i);
+      }
+      sillas.appendChild(s);
+    });
+    div.appendChild(sillas);
+    grid.appendChild(div);
+  });
+});
+
+function sentarse(mesaId, asiento) {
+  const nombre = document.getElementById('input-nombre').value.trim() || 'Jugador';
+  socket.emit('unirse_lobby', nombre);
+  socket.emit('sentarse', { mesaId, asiento });
+  miMesaId = mesaId;
+}
+
+function levantarse() {
+  socket.emit('levantarse');
+  document.getElementById('lobby').style.display = 'block';
+  document.getElementById('mesa-juego').style.display = 'none';
+}
+
+socket.on('error_mesa', (msg) => alert(msg));
+
+socket.on('estado_mesa', (estado) => {
+  ultimoEstado = estado;
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('mesa-juego').style.display = 'block';
+  miAsiento = estado.jugadores.findIndex(j => false); // placeholder, se fija abajo
+  renderMesa(estado);
+});
+
+function ordenRelativo(base) {
+  // Devuelve el orden [yo, izquierda, compañero, derecha] a partir del asiento absoluto
+  return [0,1,2,3].map(offset => (base + offset) % 4);
+}
+
+function renderMesa(estado) {
+  document.getElementById('pt-a').textContent = 'A: ' + estado.puntos.A;
+  document.getElementById('pt-b').textContent = 'B: ' + estado.puntos.B;
+
+  // Determinar mi asiento real comparando mi socket con los nombres no es posible en cliente sin id;
+  // en su lugar el servidor nos manda "misCartas" ya filtradas: buscamos qué asiento tiene cartas visibles
+  let yo = 0;
+  // El servidor solo rellena misCartas para nuestro propio asiento vía evento individual,
+  // así que asumimos posición fija 0 = abajo (nuestra vista ya está rotada en server->cliente por sesión)
+  for (let i = 0; i < 4; i++) {
+    const nombreEl = document.getElementById('nombre-' + i);
+    const j = estado.jugadores[i];
+    nombreEl.textContent = j.ocupado ? (j.esBot ? '🤖 ' + j.nombre : j.nombre) : '(vacío)';
+    nombreEl.classList.toggle('turno', estado.turnoActual === i);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const cont = document.getElementById('cartas-' + i);
+    cont.innerHTML = '';
+    if (i === 0 && estado.misCartas) {
+      estado.misCartas.forEach((c, idx) => {
+        const el = document.createElement('div');
+        el.className = 'carta' + (seleccionDescarte.has(idx) ? ' seleccionada' : '');
+        el.innerHTML = `${NOMBRES_NUMERO[c.numero]}<br>${SIMBOLO_PALO[c.palo]}`;
+        el.onclick = () => toggleDescarte(idx);
+        cont.appendChild(el);
+      });
+    } else {
+      for (let k = 0; k < 4; k++) {
+        const el = document.createElement('div');
+        el.className = 'carta dorso';
+        cont.appendChild(el);
+      }
+    }
+  }
+
+  const faseTxt = {
+    esperando: 'Esperando jugadores para empezar...',
+    descarte: '¿Mus o cortamos?',
+    lance_grande: 'Lance: GRANDE',
+    lance_chica: 'Lance: CHICA',
+    lance_pares: 'Lance: PARES',
+    lance_juego: 'Lance: JUEGO / PUNTO',
+    recuento: 'Recuento...',
+    fin_partida: '¡Partida terminada!',
+  };
+  document.getElementById('fase-actual').textContent = faseTxt[estado.fase] || estado.fase;
+
+  document.getElementById('acciones-mus').style.display = estado.fase === 'descarte' ? 'block' : 'none';
+  document.getElementById('acciones-descarte').style.display = 'none';
+  document.getElementById('acciones-envite').style.display = estado.fase.startsWith('lance_') ? 'block' : 'none';
+
+  if (estado.resultadoUltimaMano) {
+    document.getElementById('log-recuento').textContent = 'Última mano registrada. Puntos actualizados.';
+  }
+  if (estado.ganador) {
+    document.getElementById('log-recuento').textContent = `¡Pareja ${estado.ganador} gana la partida!`;
+  }
+}
+
+function toggleDescarte(idx) {
+  if (seleccionDescarte.has(idx)) seleccionDescarte.delete(idx);
+  else seleccionDescarte.add(idx);
+  renderMesa(ultimoEstado);
+  document.querySelector('#acciones-descarte button').textContent = `Confirmar descarte (${seleccionDescarte.size})`;
+}
+
+function confirmarDescarte() {
+  socket.emit('descartar', Array.from(seleccionDescarte));
+  seleccionDescarte.clear();
+}
+
+function decidirMus(quiere) {
+  socket.emit('quiero_mus', quiere);
+  if (quiere) {
+    document.getElementById('acciones-descarte').style.display = 'block';
+  }
+}
+
+function envidar(cantidad) { socket.emit('envidar', cantidad); }
+function querer() { socket.emit('querer'); }
+function noQuerer() { socket.emit('no_querer'); }
+
+function hacerSeña(tipo) { socket.emit('seña', tipo); }
+
+socket.on('seña_mostrada', ({ asiento, tipo }) => {
+  const cont = document.getElementById('asiento-' + asiento);
+  if (!cont) return;
+  const flash = document.createElement('div');
+  flash.className = 'seña-flash activa';
+  flash.textContent = tipo;
+  cont.appendChild(flash);
+  setTimeout(() => { flash.remove(); }, 450); // la seña dura medio segundo, como en la mesa real
+});
+</script>
+</body>
+</html>
